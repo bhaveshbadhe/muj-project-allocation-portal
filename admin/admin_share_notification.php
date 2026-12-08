@@ -13,7 +13,7 @@ include('../admin/adminsidebar.php');
     }
 </script>
 
-<body onload="showAlert('<?php echo $message; ?>');">
+<body onload="showAlert('<?php echo htmlspecialchars($message ?? '', ENT_QUOTES); ?>');">
 <div class="main_content">
 <div class="container mt-5">
     <div class="card">

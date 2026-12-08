@@ -28,7 +28,7 @@ if (isset($_POST['login'])) {
     } else {
         $row = $result->fetch_assoc();
         $current_time = new DateTime();
-        $lock_until = new DateTime($row['lock_until']);
+        $lock_until = new DateTime($row['lock_until'] ?? 'now');
         $is_locked_out = ($row['failed_attempts'] >= 5 && $current_time < $lock_until);
 
         if ($is_locked_out) {
@@ -361,6 +361,7 @@ label {
     formGroups.forEach(function(group) {
       const input = group.querySelector('.form-control');
       const label = group.querySelector('label');
+      if (!input || !label) return; // e.g. the group that only holds buttons
 
       input.addEventListener('focus', function() {
         label.classList.add('label-fixed');

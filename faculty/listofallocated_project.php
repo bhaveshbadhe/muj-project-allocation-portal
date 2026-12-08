@@ -286,9 +286,9 @@ function updateStudentAllocation($con, $p_id, $increment = true) {
                             // Assign highlight class based on the message in the row (Allowed/Declined)
                             $rowClass = '';
                             if ($row['message']) {
-                                if (strpos($row['message'], 'Declined') !== false) {
+                                if (strpos($row['message'] ?? '', 'Declined') !== false) {
                                     $rowClass = 'status-declined';
-                                } elseif (strpos($row['message'], 'Allowed') !== false) {
+                                } elseif (strpos($row['message'] ?? '', 'Allowed') !== false) {
                                     $rowClass = 'status-allowed';
                                 }
                             }
@@ -342,7 +342,7 @@ function updateStudentAllocation($con, $p_id, $increment = true) {
                         
                                     <!-- Allow Option -->
                                     <div class='form-check'>
-                                        <input class='form-check-input' type='radio' name='action' id='allow_".$row['registration_no']."' value='allow' " . (strpos($row['message'], 'Allowed') !== false ? 'checked' : '') . " required>
+                                        <input class='form-check-input' type='radio' name='action' id='allow_".$row['registration_no']."' value='allow' " . (strpos($row['message'] ?? '', 'Allowed') !== false ? 'checked' : '') . " required>
                                         <label class='form-check-label fw-semibold' for='allow_".$row['registration_no']."'>
                                           <i class='fas fa-check-circle' style='color: green;'></i>
                                         </label>
@@ -350,7 +350,7 @@ function updateStudentAllocation($con, $p_id, $increment = true) {
                         
                                     <!-- Decline Option -->
                                     <div class='form-check'>
-                                        <input class='form-check-input' type='radio' name='action' id='decline_".$row['registration_no']."' value='decline' " . (strpos($row['message'], 'Declined') !== false ? 'checked' : '') . ">
+                                        <input class='form-check-input' type='radio' name='action' id='decline_".$row['registration_no']."' value='decline' " . (strpos($row['message'] ?? '', 'Declined') !== false ? 'checked' : '') . ">
                                         <label class='form-check-label fw-semibold' for='decline_".$row['registration_no']."'>
                                            <i class='fas fa-times-circle' style='color: red;'></i>
                                         </label>

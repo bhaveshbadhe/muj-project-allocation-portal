@@ -206,15 +206,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             echo "<td>" . htmlspecialchars($row['pname']) . "</td>";
         /*    echo "<td>" . htmlspecialchars($row['pdesc']) . "</td>";    */
             echo "<td>" . htmlspecialchars($row['max_student']) . "</td>";
-            echo "<td>" . htmlspecialchars($row['datetime']) . "</td>";
+            echo "<td>" . htmlspecialchars($row['datetime'] ?? '') . "</td>";
             echo "<td>" . htmlspecialchars($row['section']) . "</td>";
             echo "<td>" . htmlspecialchars($row['semester']) . "</td>";
             echo "<td>" . htmlspecialchars($row['year']) . "</td>";
 
            echo "<td>
     <form method='POST' action='' onsubmit='return confirmAction(this)'>
-        <input type='radio' name='action' value='allow' " . (strpos($row['message'], 'Allowed') !== false ? 'checked' : '') . " required> Allow<br>
-        <input type='radio' name='action' value='decline' " . (strpos($row['message'], 'Declined') !== false ? 'checked' : '') . "> Decline<br>
+        <input type='radio' name='action' value='allow' " . (strpos($row['message'] ?? '', 'Allowed') !== false ? 'checked' : '') . " required> Allow<br>
+        <input type='radio' name='action' value='decline' " . (strpos($row['message'] ?? '', 'Declined') !== false ? 'checked' : '') . "> Decline<br>
         <input type='hidden' name='p_id' value='" . htmlspecialchars($row['p_id']) . "'>
         <input type='hidden' name='registration_no' value='" . htmlspecialchars($row['registration_no']) . "'>
         <button type='submit' class='btn mt-2' id='btnorange'>Submit</button>

@@ -26,7 +26,6 @@ include('../admin/adminfunction.php');
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.lineicons.com/4.0/lineicons.css">
     <link rel="stylesheet" href="../sidebar-bootstrap-main/sidebar-style.css">
-    <link rel="stylesheet" href="../fontawesome-free-6.6.0-web/css/fontawesome.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.5/css/jquery.dataTables.min.css">
     <link rel="stylesheet" href="../table_print/table.css">
     <link rel="stylesheet" href="../faculty-style.css">
@@ -37,7 +36,7 @@ include('../admin/adminfunction.php');
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.5/css/jquery.dataTables.min.css">
-    <script src="../fontawesome-free-6.6.0-web/js/fontawesome.min.js"></script>
+    <script src="../fontawesome-free-6.6.0-web/js/all.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
 
     
@@ -213,7 +212,7 @@ include('../admin/adminfunction.php');
             <div class="text-white d-flex align-items-center ms-auto">
                 
                 <!-- Notification Bell -->
-                <a href="../student/student_notification.php" class="position-relative me-3">
+                <a href="../admin/admin_share_notification.php" class="position-relative me-3">
                     <i class="fas fa-bell" style="font-size: 20px; color: white;"></i>
                 </a>
 

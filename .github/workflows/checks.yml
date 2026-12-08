@@ -1,0 +1,57 @@
+# Automatic checks for the MUJ Project Allocation Portal.
+# Runs on every push to the testing branch and on every pull request into main.
+# A pull request can only be merged into main when all of these pass.
+name: Portal checks
+
+on:
+  push:
+    branches: [testing]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  php-checks:
+    name: PHP checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, mysqli, json
+          coverage: none
+
+      - name: Check every PHP file for syntax errors
+        run: |
+          fails=0
+          for f in $(git ls-files '*.php' | grep -v '^vendor/'); do
+            php -l "$f" > /dev/null || { echo "::error file=$f::PHP syntax error"; fails=$((fails+1)); }
+          done
+          echo "Files with syntax errors: $fails"
+          test "$fails" -eq 0
+
+      - name: Check JSON files are valid
+        run: |
+          for f in chatbot/model/intents.json tests/realistic_questions.json composer.json; do
+            php -r "json_decode(file_get_contents('$f')); exit(json_last_error() ? 1 : 0);" || { echo "::error file=$f::Invalid JSON"; exit 1; }
+          done
+
+      - name: Chatbot gradient check (hand-written backpropagation)
+        run: php tests/gradcheck.php
+
+      - name: Chatbot model loads and answers basic questions
+        run: php tests/model_smoke.php
+
+      - name: No passwords or private config committed
+        run: |
+          if git ls-files | grep -E '^(mail_config|chatbot/chatbot_config)\.php$'; then
+            echo "::error::A private config file is committed. Remove it and keep it only on the server."; exit 1
+          fi
+          if git ls-files '*.php' | grep -v '^vendor/' | xargs grep -nE -- "->Password[[:space:]]*=[[:space:]]*['\"][^'\"\$]+['\"]"; then
+            echo "::error::A hard-coded email password was found. Put it in mail_config.php instead."; exit 1
+          fi
+          echo "No secrets found."

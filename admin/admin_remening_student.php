@@ -272,7 +272,6 @@ if (isset($_POST['perform_allocation']) || isset($_GET['perform_allocation'])) {
 
     // Proceed with allocation logic
 }
-error_log(print_r($_POST, true)); // Log received POST data
 
 
 // Fetch initial data

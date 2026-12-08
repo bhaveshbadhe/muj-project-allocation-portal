@@ -28,10 +28,13 @@ include('../faculty/facultysidebar.php');
                 <input type="text" class="form-control" id="fname" name="fname" value="<?php echo htmlspecialchars($faculty['fname']); ?>" required>
             </div>
 
-            <input type="text" class="form-control" id="email" name="email" 
+            <div class="col-md-6">
+    <label for="email" class="form-label">Faculty Email</label>
+    <input type="text" class="form-control" id="email" name="email" 
        value="<?php echo htmlspecialchars($faculty['email']); ?>" 
        pattern="^[A-Za-z]+\.[A-Za-z0-9]+@jaipur\.manipal\.edu$" 
        title="Outlook must follow the pattern: name.fid@jaipur.manipal.edu" required>
+</div>
 
 
 <div class="col-md-6">

@@ -605,6 +605,7 @@ $(document).ready(function () {
 <script>
 
     
+document.addEventListener('DOMContentLoaded', function () {
     // Domain filtering functionality
     const createDomainFilter = () => {
         // Get all unique domains

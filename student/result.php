@@ -3,11 +3,13 @@ session_start();
 include('../student/studentsidebar.php');
 
 // Retrieve student enrollment from the session
-$studentEnrollment = $_SESSION['enrollmentno'];
+$studentEnrollment = $_SESSION['registration_no'] ?? '';
 
 // Query to fetch data from add_project_mark table for the current student
-$query = "SELECT * FROM add_project_mark WHERE student_enrollment = '$studentEnrollment'";
-$result = mysqli_query($con, $query);
+$stmt = $con->prepare("SELECT * FROM add_project_mark WHERE student_enrollment = ?");
+$stmt->bind_param("s", $studentEnrollment);
+$stmt->execute();
+$result = $stmt->get_result();
 
 if (!$result) {
     die("Query Failed: " . mysqli_error($con));

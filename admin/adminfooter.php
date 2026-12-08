@@ -17,6 +17,7 @@ include('../table_print/printjs.php');
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     let sectionFilter = document.getElementById("sectionFilter");
+    if (!sectionFilter) return; // only some pages have the section filter
     let tableRows = document.querySelectorAll(".searchtable tbody tr");
     let uniqueSections = new Set();
 

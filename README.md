@@ -17,6 +17,16 @@ Tech Stack:
 
 This portal simplifies project allocation, enhances transparency, and improves collaboration between students and faculty. 🚀
 
+## Setup
+
+1. Copy the project into your XAMPP `htdocs` folder and start Apache and MySQL.
+2. In phpMyAdmin, create the database `project_management_website` and import `project_management_website (1).sql`, then run `sql/password_reset_tokens.sql`.
+3. Check the database name and login in `connection/connection.php`.
+4. **Forgot password (optional):** copy `mail_config.example.php` to `mail_config.php` and enter a Gmail address with an [App Password](https://myaccount.google.com/apppasswords). This file is git-ignored, so the password is never committed.
+5. **Chatbot LLM (optional):** see the Project Assistant section below.
+
+The PHP libraries the portal uses (PhpSpreadsheet for Excel import, PHPMailer for email) are included in `vendor/`. To reinstall them, run `composer install`.
+
 ## Project Assistant (AI chatbot)
 
 Logged-in students and faculty get a chat assistant in the bottom-right corner of every page. Two AI models work together:

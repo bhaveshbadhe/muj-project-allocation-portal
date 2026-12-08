@@ -1,6 +1,6 @@
 <?php
 /**
- * Chatbot endpoint: POST {"message": "...", "role": "student"|"faculty"} as JSON
+ * Chatbot endpoint: POST {"message": "...", "role": "student"|"faculty", "history": [...]} as JSON
  * with the X-CSRF-Token header from chatbot_widget.php. Returns a JSON reply.
  *
  * The user is identified only from the login session (registration_no for
@@ -33,6 +33,13 @@ if (empty($_SESSION['chatbot_csrf']) || !hash_equals($_SESSION['chatbot_csrf'], 
 $input = json_decode(file_get_contents('php://input'), true);
 $message = is_array($input) ? trim((string) ($input['message'] ?? '')) : '';
 $requested = is_array($input) ? (string) ($input['role'] ?? '') : '';
+// Earlier turns of this chat (only used to give the LLM context for follow-up questions).
+$history = [];
+foreach (array_slice(is_array($input['history'] ?? null) ? $input['history'] : [], -6) as $turn) {
+    if (is_array($turn) && is_string($turn['text'] ?? null)) {
+        $history[] = ['from' => ($turn['from'] ?? '') === 'user' ? 'user' : 'bot', 'text' => mb_substr($turn['text'], 0, 400)];
+    }
+}
 
 if ($message === '') {
     chatbot_respond(400, ['error' => 'Please type a question.']);
@@ -66,7 +73,7 @@ require_once __DIR__ . '/chatbot_engine.php';
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 try {
     $con->set_charset('utf8mb4');
-    chatbot_respond(200, chatbot_reply($con, $role, $user_id, $message));
+    chatbot_respond(200, chatbot_reply($con, $role, $user_id, $message, $history));
 } catch (Throwable $e) {
     error_log('Chatbot error: ' . $e->getMessage());
     chatbot_respond(500, ['error' => 'Something went wrong while looking that up. Please try again.']);

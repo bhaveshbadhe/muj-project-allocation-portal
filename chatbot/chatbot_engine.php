@@ -2,8 +2,9 @@
 /**
  * MUJ Project Allocation Portal - chatbot engine.
  *
- * Works out what the user is asking (an "intent") from keywords and answers
- * from the portal's own database. Every query uses prepared statements and is
+ * MujNet, our own neural network (chatbot/model), works out what the user is
+ * asking (the "intent"); confident predictions are answered from the portal's
+ * database, everything else goes to the cloud LLM (chatbot_llm.php). Every query uses prepared statements and is
  * scoped to the logged-in user, so a student only ever sees their own
  * allocation, marks, notifications and tickets.
  *
@@ -17,68 +18,35 @@
 const CHATBOT_MAX_ITEMS = 8;
 
 // ---------------------------------------------------------------------------
-// Intent detection
+// Understanding the question: MujNet (our own neural network) + cloud LLM
 // ---------------------------------------------------------------------------
 
-/** Keyword patterns per intent. The first intent whose pattern matches wins, so order matters. */
-function chatbot_intents(string $role): array
+require_once __DIR__ . '/model/MujNet.php';
+require_once __DIR__ . '/chatbot_llm.php';
+
+/** Below this confidence, a guess is not even offered when the LLM is unavailable. */
+const CHATBOT_GUESS_FLOOR = 0.35;
+
+const CHATBOT_INTENT_LABELS = [
+    'greeting' => 'a greeting', 'thanks' => 'thanks', 'help' => 'what I can do', 'password' => 'your password',
+    'domains' => 'project domains', 'open_projects' => 'open projects', 'my_project' => 'your project',
+    'guide' => 'your guide', 'team' => 'your team', 'marks' => 'your marks', 'notifications' => 'notifications',
+    'feedback' => 'feedback tickets', 'how_apply' => 'how to apply', 'my_projects' => 'your projects',
+    'vacancies' => 'open seats', 'my_students' => 'your allocated students', 'notices' => 'notices',
+    'add_project' => 'adding a project',
+];
+
+/** The trained network, loaded once per request. Null if weights.json is missing. */
+function chatbot_model(): ?MujNet
 {
-    $common = [
-        'greeting'  => '/^(hi|hello|hey|namaste|good (morning|afternoon|evening))\b/',
-        'thanks'    => '/\b(thanks|thank you|thx|great|awesome|ok thanks)\b/',
-        'password'  => '/\b(password|passwd|reset|forgot)\b/',
-        'domains'   => '/\b(domains?|categor(y|ies)|areas?|fields?)\b/',
-    ];
-
-    if ($role === 'faculty') {
-        return [
-            'greeting'      => $common['greeting'],
-            'thanks'        => $common['thanks'],
-            'add_project'   => '/\b(add|create|new|post)\b.*\bprojects?\b/',
-            'my_students'   => '/\b(students?|allocated|team|groups?|who (chose|selected|took))\b/',
-            'vacancies'     => '/\b(vacan\w*|empty|open|free|remaining|slots?|seats?|available)\b/',
-            'my_projects'   => '/\b(my projects?|projects?|offered|listed)\b/',
-            'feedback'      => '/\b(feedback|tickets?|complaints?|queries|issues?)\b/',
-            'notices'       => '/\b(notices?|circulars?|announcements?)\b/',
-            'password'      => $common['password'],
-            'domains'       => $common['domains'],
-            'help'          => '/\b(help|what can you|options|menu)\b/',
-        ];
-    }
-
-    return [
-        'greeting'      => $common['greeting'],
-        'thanks'        => $common['thanks'],
-        'how_apply'     => '/\b(how|steps?|process|procedure)\b.*\b(apply|select|choose|pick|register)\b|\b(apply|selection) process\b/',
-        'marks'         => '/\b(marks?|scores?|grades?|results?|reviews?|evaluation)\b/',
-        'guide'         => '/\b(guide|mentor|supervisor|faculty|professor|teacher)\b/',
-        'team'          => '/\b(team|teammates?|group|partners?|members?|who else)\b/',
-        'notifications' => '/\b(notifications?|notices?|announcements?|circulars?|updates?|news)\b/',
-        'feedback'      => '/\b(feedback|tickets?|complaints?|query status|issue)\b/',
-        'password'      => $common['password'],
-        'my_project'    => '/\b(my|allocated|assigned|selected|status)\b.*\bprojects?\b|\b(am i|have i)\b.*\b(allocated|assigned)\b|\ballocation\b/',
-        'open_projects' => '/\b(open|available|vacan\w*|free|left|remaining|list|show|which|any|find|search)\b.*\bprojects?\b|\bprojects?\b.*\b(open|available|left|in|on|about|related)\b|^projects?$/',
-        'domains'       => $common['domains'],
-        'help'          => '/\b(help|what can you|options|menu)\b/',
-    ];
-}
-
-function chatbot_detect_intent(string $message, string $role): string
-{
-    $text = chatbot_normalize($message);
-    foreach (chatbot_intents($role) as $intent => $pattern) {
-        if (preg_match($pattern, $text)) {
-            return $intent;
-        }
-    }
-    return 'fallback';
+    static $net = false;
+    if ($net === false) { $net = MujNet::load(__DIR__ . '/model/weights.json'); }
+    return $net;
 }
 
 function chatbot_normalize(string $message): string
 {
-    $text = mb_strtolower(trim($message));
-    $text = preg_replace('/[^\p{L}\p{N}\s\-]/u', ' ', $text);
-    return trim(preg_replace('/\s+/', ' ', $text));
+    return MujNet::normalize($message);
 }
 
 // ---------------------------------------------------------------------------
@@ -86,27 +54,67 @@ function chatbot_normalize(string $message): string
 // ---------------------------------------------------------------------------
 
 /**
+ * Route a message:
+ *   1. MujNet predicts the intent and a calibrated confidence.
+ *   2. Confident and in scope   -> answer from the database (fast, free, exact).
+ *   3. Otherwise                -> the cloud LLM answers from this user's portal data.
+ *   4. LLM off or failing       -> best guess if reasonably likely, else a polite "can't help".
+ *
  * @param mysqli $con
  * @param string $role    'student' or 'faculty'
  * @param string $user_id registration_no for students, fid for faculty
+ * @param array  $history earlier turns of this chat, for LLM follow-ups
  */
-function chatbot_reply(mysqli $con, string $role, string $user_id, string $message): array
+function chatbot_reply(mysqli $con, string $role, string $user_id, string $message, array $history = []): array
 {
-    $intent = chatbot_detect_intent($message, $role);
+    $record = $role === 'faculty'
+        ? chatbot_fetch_one($con, 'SELECT fid, fname, designation FROM faculty WHERE fid = ?', [$user_id])
+        : chatbot_fetch_one($con, 'SELECT registration_no, name, semester, section, year FROM student WHERE registration_no = ?', [$user_id]);
+    if (!$record) {
+        return ['text' => 'I could not find your ' . ($role === 'faculty' ? 'faculty' : 'student') . ' record. Please log in again.'];
+    }
 
+    $net = chatbot_model();
+    $pred = $net ? $net->predict($message, $role) : ['intent' => 'out_of_scope', 'confidence' => 0.0, 'probs' => []];
+    $intent = $pred['intent'];
+    $conf = (float) $pred['confidence'];
+    $via = ['model_intent' => $intent, 'confidence' => round($conf, 3)];
+
+    if ($net && $intent !== 'out_of_scope' && $conf >= $net->threshold) {
+        return chatbot_answer_intent($con, $role, $record, $intent, $message) + ['via' => $via + ['source' => 'model']];
+    }
+
+    $llm = chatbot_llm_reply($con, $role, $user_id, $message, $history);
+    if ($llm !== null) {
+        return $llm + ['suggestions' => [], 'via' => $via + ['source' => 'llm']];
+    }
+
+    if ($intent !== 'out_of_scope' && $conf >= CHATBOT_GUESS_FLOOR) {
+        $reply = chatbot_answer_intent($con, $role, $record, $intent, $message);
+        $label = CHATBOT_INTENT_LABELS[$intent] ?? $intent;
+        $reply['text'] = "I think you're asking about {$label}. " . $reply['text'];
+        return $reply + ['via' => $via + ['source' => 'model_guess']];
+    }
+    return [
+        'text'        => 'I can only help with the project allocation portal, and I am not sure what you need. Try one of these, or type "help".',
+        'suggestions' => chatbot_starters($role),
+        'via'         => $via + ['source' => 'none'],
+    ];
+}
+
+/** Answer a predicted intent from the database. */
+function chatbot_answer_intent(mysqli $con, string $role, array $record, string $intent, string $message): array
+{
     if ($role === 'faculty') {
-        $faculty = chatbot_fetch_one($con, 'SELECT fid, fname, designation FROM faculty WHERE fid = ?', [$user_id]);
-        if (!$faculty) {
-            return ['text' => 'I could not find your faculty record. Please log in again.'];
-        }
+        $fid = $record['fid'];
         switch ($intent) {
-            case 'greeting':    return chatbot_greeting($faculty['fname'], 'faculty');
+            case 'greeting':    return chatbot_greeting($record['fname'], 'faculty');
             case 'thanks':      return chatbot_thanks('faculty');
-            case 'my_projects': return faculty_my_projects($con, $user_id);
-            case 'vacancies':   return faculty_my_projects($con, $user_id, true);
-            case 'my_students': return faculty_my_students($con, $user_id);
-            case 'feedback':    return faculty_feedback($con, $user_id);
-            case 'notices':     return faculty_notices($con, $user_id);
+            case 'my_projects': return faculty_my_projects($con, $fid);
+            case 'vacancies':   return faculty_my_projects($con, $fid, true);
+            case 'my_students': return faculty_my_students($con, $fid);
+            case 'feedback':    return faculty_feedback($con, $fid);
+            case 'notices':     return faculty_notices($con, $fid);
             case 'add_project': return [
                 'text'  => 'Open "Add Project", fill in the title, description, type, domain, semester and the maximum number of students, then submit. Students in that semester can then select it.',
                 'links' => [['label' => 'Add Project', 'href' => '../faculty/faculty_addproject.php']],
@@ -121,21 +129,17 @@ function chatbot_reply(mysqli $con, string $role, string $user_id, string $messa
         }
     }
 
-    $student = chatbot_fetch_one($con, 'SELECT registration_no, name, semester, section, year FROM student WHERE registration_no = ?', [$user_id]);
-    if (!$student) {
-        return ['text' => 'I could not find your student record. Please log in again.'];
-    }
     switch ($intent) {
-        case 'greeting':      return chatbot_greeting($student['name'], 'student');
+        case 'greeting':      return chatbot_greeting($record['name'], 'student');
         case 'thanks':        return chatbot_thanks('student');
-        case 'open_projects': return student_open_projects($con, $student, $message);
-        case 'my_project':    return student_my_project($con, $student);
-        case 'guide':         return student_guide($con, $student);
-        case 'team':          return student_team($con, $student);
-        case 'marks':         return student_marks($con, $student);
-        case 'notifications': return student_notifications($con, $student);
-        case 'feedback':      return student_feedback($con, $student);
-        case 'how_apply':     return student_how_apply($con, $student);
+        case 'open_projects': return student_open_projects($con, $record, $message);
+        case 'my_project':    return student_my_project($con, $record);
+        case 'guide':         return student_guide($con, $record);
+        case 'team':          return student_team($con, $record);
+        case 'marks':         return student_marks($con, $record);
+        case 'notifications': return student_notifications($con, $record);
+        case 'feedback':      return student_feedback($con, $record);
+        case 'how_apply':     return student_how_apply($con, $record);
         case 'password':      return [
             'text'  => 'You can change your password from the Change Password page. If you have forgotten it, use "Forgot password" on the login page.',
             'links' => [['label' => 'Change Password', 'href' => '../student/changepassword.php']],

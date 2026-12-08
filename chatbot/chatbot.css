@@ -111,6 +111,8 @@
 }
 #mujbot .mujbot-msg a:hover { text-decoration: underline; }
 
+#mujbot .mujbot-via { margin-top: 6px; font-size: 11px; color: var(--mujbot-muted); }
+
 #mujbot .mujbot-chips { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; }
 #mujbot .mujbot-chips button {
   border: 1px solid var(--mujbot-accent);

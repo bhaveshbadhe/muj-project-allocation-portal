@@ -78,6 +78,15 @@
       row.appendChild(a);
       el.appendChild(row);
     });
+    if (reply.via && reply.via.source) {
+      const note = document.createElement("div");
+      note.className = "mujbot-via";
+      note.textContent = reply.via.source === "llm" ? "Answered by AI from your portal data"
+        : reply.via.source === "model" ? "MujNet · " + Math.round(reply.via.confidence * 100) + "% sure"
+        : reply.via.source === "model_guess" ? "MujNet guess · " + Math.round(reply.via.confidence * 100) + "% sure"
+        : "";
+      if (note.textContent) el.appendChild(note);
+    }
     log.appendChild(el);
   }
 
@@ -150,6 +159,15 @@
   });
 
   // ---------------------------------------------------------------- sending
+  /** The last few turns before the current question, as plain text, for follow-up context. */
+  function recentTurns() {
+    return history.messages.slice(0, -1).filter(function (m) { return !m.error; }).slice(-6).map(function (m) {
+      if (m.from === "user") return { from: "user", text: m.text };
+      const r = m.reply || {};
+      return { from: "bot", text: [r.text || ""].concat(r.items || []).join("\n").slice(0, 400) };
+    });
+  }
+
   async function send(text) {
     text = (text || "").trim();
     if (!text || busy) return;
@@ -169,7 +187,7 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-        body: JSON.stringify({ message: text, role: role })
+        body: JSON.stringify({ message: text, role: role, history: recentTurns() })
       });
       const data = await res.json().catch(function () { return {}; });
       botMsg = res.ok

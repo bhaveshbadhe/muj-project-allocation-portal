@@ -6,5 +6,7 @@
     </div>
 </footer>
 
+<?php $chatbot_role = 'student'; include('../chatbot/chatbot_widget.php'); ?>
+
 
 <script src="https://unpkg.com/feather-icons"></script>

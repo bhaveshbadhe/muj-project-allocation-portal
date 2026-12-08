@@ -12,6 +12,8 @@ include('../table_print/printjs.php');
     </div>
 </footer>
 
+<?php $chatbot_role = 'faculty'; include('../chatbot/chatbot_widget.php'); ?>
+
 
 <script src="https://unpkg.com/feather-icons"></script>
 
